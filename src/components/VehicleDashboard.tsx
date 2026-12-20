@@ -227,6 +227,15 @@ export const VehicleDashboard: React.FC = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {profile?.role === 'admin' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/admin')}
+              >
+                Admin
+              </Button>
+            )}
             <Button
               size="sm"
               onClick={() => setShowAddForm((prev) => !prev)}
@@ -524,7 +533,7 @@ export const VehicleDashboard: React.FC = () => {
                                     }
                                   />
                                 )}
-                                <button
+                                {/* <button
                                   type="button"
                                   disabled={imgBusy || isRowBusy}
                                   onClick={() => handleRemoveImage(v, fileId)}
@@ -532,7 +541,7 @@ export const VehicleDashboard: React.FC = () => {
                                   className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-xs text-white transition-opacity hover:bg-black disabled:opacity-50"
                                 >
                                   {imgBusy ? '…' : '×'}
-                                </button>
+                                </button> */}
                               </div>
                             );
                           })}

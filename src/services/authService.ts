@@ -89,5 +89,12 @@ export const authService = {
     return res.rows[0] ?? null;
   },
 
-  
+  async getAllUsers(): Promise<UserProfile[]> {
+    const res = await tablesDB.listRows<UserProfile>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: APPWRITE_CONFIG.usersTableId,
+      queries: [Query.orderDesc('$createdAt'), Query.limit(100)],
+    });
+    return res.rows;
+  },
 };

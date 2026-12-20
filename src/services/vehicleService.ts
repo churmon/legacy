@@ -74,16 +74,49 @@ export const vehicleService = {
     return fileIds.filter(Boolean).map(buildFileUrl);
   },
 
+  async getVehicle(postId: string): Promise<VehicleWithUrls> {
+    const row = await tablesDB.getRow<Vehicle>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: APPWRITE_CONFIG.vehiclesTableId,
+      rowId: postId,
+    });
+    return attachImageUrls(row);
+  },
+
+  async getAllVehicles(): Promise<VehicleWithUrls[]> {
+    const res = await tablesDB.listRows<Vehicle>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: APPWRITE_CONFIG.vehiclesTableId,
+      queries: [Query.orderDesc('$createdAt'), Query.limit(100)],
+    });
+    return res.rows.map(attachImageUrls);
+  },
+
   async getUserVehicle(userId: string): Promise<VehicleWithUrls[]> {
+    const res = await tablesDB.listRows<Vehicle>({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: APPWRITE_CONFIG.vehiclesTableId,
+      queries: [Query.equal('userId', userId), Query.orderDesc('$createdAt')],
+    });
+    return res.rows.map(attachImageUrls);
+  },
+
+  async getUserVehiclePage(
+    userId: string,
+    page = 1,
+    pageSize = 10
+  ): Promise<{ rows: VehicleWithUrls[]; total: number }> {
     const res = await tablesDB.listRows<Vehicle>({
       databaseId: APPWRITE_CONFIG.databaseId,
       tableId: APPWRITE_CONFIG.vehiclesTableId,
       queries: [
         Query.equal('userId', userId),
         Query.orderDesc('$createdAt'),
+        Query.limit(pageSize),
+        Query.offset((page - 1) * pageSize),
       ],
     });
-    return res.rows.map(attachImageUrls);
+    return { rows: res.rows.map(attachImageUrls), total: res.total };
   },
 
   async listByOwner(userId: string): Promise<VehicleWithUrls[]> {
