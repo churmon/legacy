@@ -168,39 +168,6 @@ export const VehicleDashboard: React.FC = () => {
     }
   };
 
-  const handleRemoveImage = async (vehicle: Vehicle, fileId: string) => {
-    setBusyKey(`img-${vehicle.$id}-${fileId}`);
-    setError(null);
-    try {
-      const updated = await vehicleService.removeImage(vehicle, fileId);
-      setBrokenImages((prev) => {
-        const next = { ...prev };
-        delete next[fileId];
-        return next;
-      });
-      setVehicles((prev) =>
-        prev.map((v) => (v.$id === vehicle.$id ? updated : v))
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove photo');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleDeleteVehicle = async (vehicle: Vehicle) => {
-    setBusyKey(`del-${vehicle.$id}`);
-    setError(null);
-    try {
-      await vehicleService.deleteVehicle(vehicle);
-      setVehicles((prev) => prev.filter((v) => v.$id !== vehicle.$id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete vehicle');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   const displayName = profile
     ? `${profile.name} ${profile.surname}`.trim()
     : user?.name ?? 'Driver';
@@ -470,8 +437,7 @@ export const VehicleDashboard: React.FC = () => {
               {vehicles.map((v) => {
                 const fileIds = v.images ?? [];
                 const urls = v.imageUrls ?? [];
-                const isRowBusy =
-                  busyKey === `del-${v.$id}` || busyKey === `add-${v.$id}`;
+                const isRowBusy = busyKey === `add-${v.$id}` || busyKey?.startsWith(`img-${v.$id}-`);
                 const title = v.model ? `${v.regNumber} · ${v.model}` : v.regNumber;
 
                 return (
@@ -502,7 +468,6 @@ export const VehicleDashboard: React.FC = () => {
                         <div className="grid grid-cols-3 gap-2">
                           {fileIds.map((fileId, idx) => {
                             const url = urls[idx] ?? vehicleService.getFileUrl(fileId);
-                            const imgBusy = busyKey === `img-${v.$id}-${fileId}`;
                             const isBroken = Boolean(brokenImages[fileId]);
 
                             return (
@@ -533,15 +498,6 @@ export const VehicleDashboard: React.FC = () => {
                                     }
                                   />
                                 )}
-                                {/* <button
-                                  type="button"
-                                  disabled={imgBusy || isRowBusy}
-                                  onClick={() => handleRemoveImage(v, fileId)}
-                                  aria-label="Remove image"
-                                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-xs text-white transition-opacity hover:bg-black disabled:opacity-50"
-                                >
-                                  {imgBusy ? '…' : '×'}
-                                </button> */}
                               </div>
                             );
                           })}
@@ -593,16 +549,6 @@ export const VehicleDashboard: React.FC = () => {
                           }}
                         />
                       </label>
-
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={isRowBusy}
-                        onClick={() => handleDeleteVehicle(v)}
-                      >
-                        {busyKey === `del-${v.$id}` ? 'Deleting...' : 'Delete'}
-                      </Button>
                     </CardFooter>
                   </Card>
                 );

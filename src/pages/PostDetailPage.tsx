@@ -11,8 +11,9 @@ import { Button } from '@/components/ui/button';
 export const PostDetailPage: React.FC = () => {
   const { postId } = useParams<{ postId: string }>();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { profile, logout } = useAuth();
   const [post, setPost] = useState<VehicleWithUrls | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [owner, setOwner] = useState<UserProfile | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,6 +55,22 @@ export const PostDetailPage: React.FC = () => {
     navigate('/login', { replace: true });
   };
 
+  const handleDeletePost = async () => {
+    if (!post || profile?.role !== 'admin') return;
+    if (!window.confirm('Delete this post permanently? This also deletes all attached photos.')) return;
+
+    setDeleting(true);
+    setError(null);
+    try {
+      await vehicleService.deleteVehicle(post);
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete post');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
@@ -63,6 +80,16 @@ export const PostDetailPage: React.FC = () => {
             <p className="text-xs text-muted-foreground sm:text-sm">Vehicle information and photos</p>
           </div>
           <div className="flex items-center gap-2">
+            {profile?.role === 'admin' && (
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={loading || deleting || !post}
+                onClick={() => void handleDeletePost()}
+              >
+                {deleting ? 'Deleting...' : 'Delete post'}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => navigate(-1)}>Back</Button>
             <Button variant="outline" size="sm" onClick={handleLogout}>Sign out</Button>
           </div>
