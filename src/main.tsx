@@ -5,7 +5,9 @@ import './index.css'
 import { AppwriteProvider } from '@appwrite.io/react'
 import App from './App'
 
-registerSW({ immediate: true })
+if (window.isSecureContext) {
+  registerSW({ immediate: true })
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
