@@ -72,14 +72,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = async (input: RegisterInput) => {
     setLoading(true);
     try {
-      await authService.register(
+      const { authUser, profile: userProfile } = await authService.register(
         input.email,
         input.password,
         input.name,
         input.surname,
         input.phone
       );
-      await loadSession();
+      // The service only resolves after the profile row is saved. Set auth
+      // state directly so registration can proceed to the protected dashboard.
+      setUser(authUser);
+      setProfile(userProfile);
+      setLoading(false);
     } catch (err) {
       setLoading(false);
       throw err;

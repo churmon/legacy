@@ -34,7 +34,9 @@ export const authService = {
       const profile = await tablesDB.createRow<UserProfile>({
         databaseId: APPWRITE_CONFIG.databaseId,
         tableId: APPWRITE_CONFIG.usersTableId,
-        rowId: ID.unique(),
+        // Use the auth ID as the row ID so profiles can be loaded without
+        // requiring a database index on the userId column.
+        rowId: authUser.$id,
         data: {
           userId: authUser.$id,
           name: trimmedName,
@@ -78,15 +80,21 @@ export const authService = {
   },
 
   async getUserProfile(userId: string): Promise<UserProfile | null> {
-    const res = await tablesDB.listRows<UserProfile>({
-      databaseId: APPWRITE_CONFIG.databaseId,
-      tableId: APPWRITE_CONFIG.usersTableId,
-      queries: [
-        Query.equal('userId', userId),
-        Query.limit(1),
-      ],
-    });
-    return res.rows[0] ?? null;
+    try {
+      return await tablesDB.getRow<UserProfile>({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: APPWRITE_CONFIG.usersTableId,
+        rowId: userId,
+      });
+    } catch {
+      // Support profiles created before row IDs were tied to auth user IDs.
+      const res = await tablesDB.listRows<UserProfile>({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: APPWRITE_CONFIG.usersTableId,
+        queries: [Query.equal('userId', userId), Query.limit(1)],
+      });
+      return res.rows[0] ?? null;
+    }
   },
 
   async getAllUsers(): Promise<UserProfile[]> {
