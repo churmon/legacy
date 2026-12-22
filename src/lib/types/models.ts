@@ -5,7 +5,7 @@ export interface UserProfile extends Models.Row {
   name: string;
   surname: string;
   phone?: string;
-  email: string;
+  email?: string;
   img?: string;
   role?: string;
   blocked?: boolean;

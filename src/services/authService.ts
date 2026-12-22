@@ -41,10 +41,8 @@ export const authService = {
           userId: authUser.$id,
           name: trimmedName,
           surname: trimmedSurname,
-          email: normalizedEmail,
           role: 'driver',
           phone: phone?.trim() || '',
-          blocked: false,
         },
         permissions: [
           Permission.read(Role.user(authUser.$id)),
