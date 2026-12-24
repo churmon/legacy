@@ -7,6 +7,8 @@ export const APPWRITE_CONFIG = {
   usersTableId: import.meta.env.VITE_APPWRITE_USERS_TABLE_ID as string,
   vehiclesTableId: import.meta.env.VITE_APPWRITE_VEHICLES_TABLE_ID as string,
   bucketId: import.meta.env.VITE_APPWRITE_BUCKET_ID as string,
+  checklistTableId: import.meta.env.VITE_APPWRITE_CHECKLIST_TABLE_ID as string,
+  photosBucketId: import.meta.env.VITE_APPWRITE_PHOTOS_BUCKET_ID as string,
 };
 
 const client = new Client()
