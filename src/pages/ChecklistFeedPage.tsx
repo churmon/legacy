@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   User,
   X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { APPWRITE_CONFIG } from "@/lib/appwrite";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { ChecklistRecordCard } from "@/components/ChecklistRecordCard";
 import { VehicleChecklistForm } from "@/components/VehicleChecklistForm";
 import {
@@ -38,6 +40,7 @@ import { ProfilePage } from "./ProfilePage";
 type ChecklistItemKey = keyof VehicleChecklistValues["items"];
 
 const VALID_STATUSES = new Set<InspectionStatus>(["OK", "DEFECT", "NA"]);
+const POSTS_PER_PAGE = 5;
 
 function normalizeStatus(status: unknown): InspectionStatus {
   return typeof status === "string" && VALID_STATUSES.has(status as InspectionStatus)
@@ -119,6 +122,8 @@ export function ChecklistFeed() {
   const [editingRecord, setEditingRecord] =
     useState<AppwriteChecklistRow | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const { data, isLoading, isError, error, refetch, isFetching } =
     useVehicleChecklistsQuery(25);
@@ -131,6 +136,30 @@ export function ChecklistFeed() {
   );
 
   const rows: AppwriteChecklistRow[] = data ?? [];
+
+  const filteredRows = useMemo(() => {
+    const term = searchText.trim().toLocaleLowerCase();
+    if (!term) return rows;
+
+    return rows.filter((record) =>
+      [
+        record.registration,
+        record.vehicleModel,
+        record.driver,
+        record.location,
+        record.date,
+        record.inspectionTime,
+      ]
+        .some((value) => String(value ?? "").toLocaleLowerCase().includes(term))
+    );
+  }, [rows, searchText]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / POSTS_PER_PAGE));
+  const activePage = Math.min(currentPage, totalPages);
+  const visibleRows = filteredRows.slice(
+    (activePage - 1) * POSTS_PER_PAGE,
+    activePage * POSTS_PER_PAGE
+  );
 
   const stats = useMemo(() => {
     const now = Date.now();
@@ -443,25 +472,93 @@ export function ChecklistFeed() {
             )}
 
             {!isLoading && !isError && rows.length > 0 && (
-              <div className="space-y-5">
-                {rows.map((record) => {
-                  const isRowDeleting =
-                    deleteMutation.isPending &&
-                    deleteMutation.variables?.$id === record.$id;
+              <section aria-label="Search checklists" className="space-y-4">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    value={searchText}
+                    onChange={(event) => {
+                      setSearchText(event.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder="Search by registration, vehicle, driver, location, or date..."
+                    aria-label="Search checklists"
+                    className="h-11 rounded-xl pl-9"
+                  />
+                </div>
 
-                  return (
-                    <ChecklistRecordCard
-                      key={record.$id}
-                      record={record}
-                      bucketId={APPWRITE_CONFIG.photosBucketId}
-                      currentUserId={user?.$id}
-                      isDeleting={isRowDeleting}
-                      onEdit={handleEdit}
-                      onDelete={handleDelete}
-                    />
-                  );
-                })}
-              </div>
+                {visibleRows.length > 0 ? (
+                  <div className="space-y-5">
+                    {visibleRows.map((record) => {
+                      const isRowDeleting =
+                        deleteMutation.isPending &&
+                        deleteMutation.variables?.$id === record.$id;
+
+                      return (
+                        <ChecklistRecordCard
+                          key={record.$id}
+                          record={record}
+                          bucketId={APPWRITE_CONFIG.photosBucketId}
+                          currentUserId={user?.$id}
+                          isDeleting={isRowDeleting}
+                          onEdit={handleEdit}
+                          onDelete={handleDelete}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Card className="border-dashed bg-card/60">
+                    <CardContent className="py-10 text-center">
+                      <p className="font-medium">No matching checklists</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Try a different registration, vehicle, driver, location,
+                        or date.
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {filteredRows.length > POSTS_PER_PAGE && (
+                  <nav
+                    aria-label="Checklist pages"
+                    className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+                  >
+                    <p
+                      className="text-sm text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      Showing {(activePage - 1) * POSTS_PER_PAGE + 1}–
+                      {Math.min(activePage * POSTS_PER_PAGE, filteredRows.length)}{" "}
+                      of {filteredRows.length}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={activePage === 1}
+                        onClick={() => setCurrentPage(activePage - 1)}
+                      >
+                        Previous
+                      </Button>
+                      <span className="min-w-20 text-center text-sm tabular-nums">
+                        Page {activePage} of {totalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={activePage === totalPages}
+                        onClick={() => setCurrentPage(activePage + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </nav>
+                )}
+              </section>
             )}
 
             {!isLoading && !isError && rows.length === 0 && (

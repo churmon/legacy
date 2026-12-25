@@ -41,28 +41,27 @@ async function cleanupFiles(fileIds: string[]): Promise<void> {
 }
 
 async function uploadFiles(files: File[]): Promise<string[]> {
-  const uploadedIds: string[] = [];
+  const results = await Promise.allSettled(
+    files.map((file) =>
+      storage.createFile({
+        bucketId: APPWRITE_CONFIG.bucketId,
+        fileId: ID.unique(),
+        file,
+      })
+    )
+  );
 
-  try {
-    const results = await Promise.all(
-      files.map((file) =>
-        storage.createFile({
-          bucketId: APPWRITE_CONFIG.bucketId,
-          fileId: ID.unique(),
-          file,
-        })
-      )
-    );
+  const uploadedIds = results.flatMap((result) =>
+    result.status === 'fulfilled' ? [result.value.$id] : []
+  );
+  const failure = results.find((result) => result.status === 'rejected');
 
-    for (const file of results) {
-      uploadedIds.push(file.$id);
-    }
-
-    return uploadedIds;
-  } catch (err) {
+  if (failure?.status === 'rejected') {
     await cleanupFiles(uploadedIds);
-    throw err;
+    throw failure.reason;
   }
+
+  return uploadedIds;
 }
 
 export const vehicleService = {

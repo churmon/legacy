@@ -126,23 +126,28 @@ async function uploadChecklistPhotos(
   files: File[],
   userId?: string
 ): Promise<string[]> {
-  const uploadedIds: string[] = [];
-
-  try {
-    for (const file of files) {
-      const uploaded = await storage.createFile({
+  const results = await Promise.allSettled(
+    files.map((file) =>
+      storage.createFile({
         bucketId: APPWRITE_CONFIG.photosBucketId,
         fileId: ID.unique(),
         file,
         permissions: buildFilePermissions(userId),
-      });
-      uploadedIds.push(uploaded.$id);
-    }
-    return uploadedIds;
-  } catch (error) {
+      })
+    )
+  );
+
+  const uploadedIds = results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value.$id] : []
+  );
+  const failure = results.find((result) => result.status === "rejected");
+
+  if (failure?.status === "rejected") {
     await deleteStorageFilesBestEffort(uploadedIds);
-    throw error;
+    throw failure.reason;
   }
+
+  return uploadedIds;
 }
 
 export async function submitVehicleChecklistToAppwrite(
