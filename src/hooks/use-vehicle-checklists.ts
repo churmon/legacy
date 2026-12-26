@@ -21,6 +21,7 @@ export const checklistKeys = {
   all: ["vehicle-checklists"] as const,
   lists: () => [...checklistKeys.all, "list"] as const,
   list: (limit: number) => [...checklistKeys.lists(), { limit }] as const,
+  detail: (checklistId: string) => [...checklistKeys.all, "detail", checklistId] as const,
 };
 
 export function useVehicleChecklistsQuery(limit = 25) {
@@ -34,6 +35,23 @@ export function useVehicleChecklistsQuery(limit = 25) {
       });
 
       return response.rows as unknown as AppwriteChecklistRow[];
+    },
+  });
+}
+
+export function useVehicleChecklistQuery(checklistId: string | undefined) {
+  return useQuery<AppwriteChecklistRow, Error>({
+    queryKey: checklistKeys.detail(checklistId ?? ""),
+    enabled: Boolean(checklistId),
+    queryFn: async () => {
+      if (!checklistId) throw new Error("A checklist ID is required.");
+
+      const row = await tablesDB.getRow({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: APPWRITE_CONFIG.checklistTableId,
+        rowId: checklistId,
+      });
+      return row as unknown as AppwriteChecklistRow;
     },
   });
 }

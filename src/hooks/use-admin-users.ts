@@ -134,16 +134,29 @@ export function useUserPostsQuery(userId: string | null) {
     queryKey: adminKeys.userPosts(userId ?? ""),
     enabled: Boolean(userId),
     queryFn: async () => {
-      const res = await tablesDB.listRows({
-        databaseId: APPWRITE_CONFIG.databaseId,
-        tableId: APPWRITE_CONFIG.checklistTableId,
-        queries: [
-          Query.equal("submittedByUserId", userId!),
-          Query.orderDesc("$createdAt"),
-          Query.limit(100),
-        ],
-      });
-      return res.rows as unknown as AppwriteChecklistRow[];
+      const posts: AppwriteChecklistRow[] = [];
+      const pageSize = 100;
+      let offset = 0;
+
+      while (true) {
+        const res = await tablesDB.listRows({
+          databaseId: APPWRITE_CONFIG.databaseId,
+          tableId: APPWRITE_CONFIG.checklistTableId,
+          queries: [
+            Query.equal("submittedByUserId", userId!),
+            Query.orderDesc("$createdAt"),
+            Query.limit(pageSize),
+            Query.offset(offset),
+          ],
+        });
+        const rows = res.rows as unknown as AppwriteChecklistRow[];
+        posts.push(...rows);
+
+        if (rows.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      return posts;
     },
   });
 }

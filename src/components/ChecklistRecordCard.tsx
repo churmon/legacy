@@ -1,6 +1,7 @@
 // "@/components/ChecklistRecordCard.tsx"
 
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Calendar,
@@ -51,6 +52,8 @@ interface ChecklistRecordCardProps {
   isDeleting?: boolean;
   onEdit?: (record: AppwriteChecklistRow) => void;
   onDelete?: (record: AppwriteChecklistRow) => void;
+  showAllItemsByDefault?: boolean;
+  linkRegistration?: boolean;
 }
 
 function formatRemainingTime(ms: number): string {
@@ -95,9 +98,11 @@ export function ChecklistRecordCard({
   isDeleting = false,
   onEdit,
   onDelete,
+  showAllItemsByDefault = false,
+  linkRegistration = true,
 }: ChecklistRecordCardProps) {
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
-  const [showAllItems, setShowAllItems] = useState(false);
+  const [showAllItems, setShowAllItems] = useState(showAllItemsByDefault);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isOwner =
@@ -206,7 +211,17 @@ export function ChecklistRecordCard({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-lg font-bold tracking-tight sm:text-xl">
-                  {record.registration}
+                  {linkRegistration ? (
+                    <Link
+                      to={`/checklists/${encodeURIComponent(record.$id)}`}
+                      className="rounded-sm decoration-primary/50 underline-offset-4 transition hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`View checklist details for ${record.registration}`}
+                    >
+                      {record.registration}
+                    </Link>
+                  ) : (
+                    record.registration
+                  )}
                 </CardTitle>
                 <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {record.vehicleModel}

@@ -6,6 +6,8 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ChecklistFeed } from './pages/ChecklistFeedPage';
 import { Layout } from './components/Layout';
 import { AdminUsersPage } from './pages/AdminUsersPage';
+import { MyChecklistsPage } from './pages/MyChecklistsPage';
+import { ChecklistDetailPage } from './pages/ChecklistDetailPage';
 
 export default function App() {
   return (
@@ -42,6 +44,8 @@ export default function App() {
           >
             {/* <Route path="/create" element={<VehicleChecklistForm />} /> */}
             <Route path="/dashboard" element={<ChecklistFeed />} />
+            <Route path="/my-checklists" element={<MyChecklistsPage />} />
+            <Route path="/checklists/:checklistId" element={<ChecklistDetailPage />} />
             {/* <Route path="/profile" element={<ProfilePage />} /> */}
 
             {/* Admin routes (also inside Layout; remove from this group if they should not use the sidebar) */}

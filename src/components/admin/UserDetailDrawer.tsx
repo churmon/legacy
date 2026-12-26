@@ -1,5 +1,6 @@
 import React from "react";
 import { X, ShieldAlert, ShieldCheck, FileCheck2, Mail, Phone, Calendar } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { UserProfile } from "@/lib/types/models";
 import { useUserPostsQuery } from "@/hooks/use-admin-users";// adjust import path if needed
 import { buildAppwriteFileViewUrl } from "@/lib/file-url";
@@ -163,9 +164,11 @@ export const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({
           ) : (
             <div className="space-y-3">
               {posts.map((post) => (
-                <div
+                <Link
                   key={post.$id}
-                  className="rounded-xl border border-slate-200 p-4 hover:border-slate-300 transition"
+                  to={`/checklists/${encodeURIComponent(post.$id)}`}
+                  aria-label={`View checklist details for ${post.registration}`}
+                  className="block rounded-xl border border-slate-200 p-4 transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -193,7 +196,7 @@ export const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({
                       <span>{post.imageIds.length} photo(s)</span>
                     ) : null}
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}

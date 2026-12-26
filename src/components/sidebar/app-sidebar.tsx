@@ -55,16 +55,13 @@ const data = {
       isActive: true,
       items: [
         {
-          title: "Feed",
+          title: "My Checklists",
+          url: "/my-checklists",
+        },
+
+        {
+          title: "Checklists Feed",
           url: "/dashboard",
-        },
-        {
-          title: "Starred",
-          url: "#",
-        },
-        {
-          title: "Settings",
-          url: "#",
         },
       ],
     },
@@ -80,10 +77,6 @@ const data = {
         {
           title: "Vehicles Lists",
           url: "/admin/vehicles",
-        },
-        {
-          title: "Quantum",
-          url: "#",
         },
       ],
     },
