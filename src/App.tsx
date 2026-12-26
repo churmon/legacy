@@ -3,8 +3,6 @@ import { AuthProvider } from './context/AuthContext';
 import { GuestRoute, ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
-import { VehicleChecklistForm } from './components/VehicleChecklistForm';
-import { ProfilePage } from './pages/ProfilePage';
 import { ChecklistFeed } from './pages/ChecklistFeedPage';
 import { Layout } from './components/Layout';
 import { AdminUsersPage } from './pages/AdminUsersPage';
