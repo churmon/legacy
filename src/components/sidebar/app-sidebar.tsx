@@ -120,6 +120,10 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { user: authUser, profile } = useAuth()
+  const isAdmin = profile?.role?.toLowerCase() === "admin"
+  const navItems = isAdmin
+    ? data.navMain
+    : data.navMain.filter((item) => item.title !== "ADMIN")
   const profileImage = profile?.img
     ? profile.img.startsWith("http")
       ? profile.img
@@ -141,7 +145,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <TeamSwitcher teams={data.teams} />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <NavMain items={navItems} />
         {/* <NavProjects projects={data.projects} /> */}
       </SidebarContent>
       <SidebarFooter>
