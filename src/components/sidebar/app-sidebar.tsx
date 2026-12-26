@@ -56,7 +56,7 @@ const data = {
       items: [
         {
           title: "Feed",
-          url: "/feed",
+          url: "/dashboard",
         },
         {
           title: "Starred",
@@ -74,12 +74,12 @@ const data = {
       icon: Bot,
       items: [
         {
-          title: "Genesis",
-          url: "/admin",
+          title: "Users",
+          url: "/admin/users",
         },
         {
-          title: "Explorer",
-          url: "/admin/users/:userId",
+          title: "Vehicles Lists",
+          url: "/admin/vehicles",
         },
         {
           title: "Quantum",

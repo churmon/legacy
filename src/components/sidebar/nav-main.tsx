@@ -1,4 +1,5 @@
 import { ChevronRight, type LucideIcon } from "lucide-react"
+import { Link } from "react-router-dom"
 
 import {
   Collapsible,
@@ -52,10 +53,8 @@ export function NavMain({
                 <SidebarMenuSub>
                   {item.items?.map((subItem) => (
                     <SidebarMenuSubItem key={subItem.title}>
-                      <SidebarMenuSubButton render={<a href={subItem.url} />}>
-                        {/* <a href={subItem.url}> */}
+                      <SidebarMenuSubButton render={<Link to={subItem.url} />}>
                           <span>{subItem.title}</span>
-                        {/* </a> */}
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
                   ))}

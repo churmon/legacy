@@ -3,13 +3,11 @@ import { AuthProvider } from './context/AuthContext';
 import { GuestRoute, ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
-import { AdminPage } from './pages/AdminPage';
-import { UserDetailPage } from './pages/UserDetailPage';
-import { PostDetailPage } from './pages/PostDetailPage';
-import { Layout } from './components/Layout';
 import { VehicleChecklistForm } from './components/VehicleChecklistForm';
 import { ProfilePage } from './pages/ProfilePage';
 import { ChecklistFeed } from './pages/ChecklistFeedPage';
+import { Layout } from './components/Layout';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 
 export default function App() {
   return (
@@ -44,9 +42,9 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route path="/create" element={<VehicleChecklistForm />} />
+            {/* <Route path="/create" element={<VehicleChecklistForm />} /> */}
             <Route path="/dashboard" element={<ChecklistFeed />} />
-            <Route path="/profile" element={<ProfilePage />} />
+            {/* <Route path="/profile" element={<ProfilePage />} /> */}
 
             {/* Admin routes (also inside Layout; remove from this group if they should not use the sidebar) */}
             <Route
@@ -56,9 +54,9 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="/admin/users/:userId" element={<UserDetailPage />} />
-              <Route path="/admin/posts/:postId" element={<PostDetailPage />} />
+              <Route path="/admin/users" element={<AdminUsersPage />} />
+              {/* <Route path="/admin/users/:userId" element={<UserDetailPage />} />
+              <Route path="/admin/posts/:postId" element={<PostDetailPage />} /> */}
             </Route>
           </Route>
 
