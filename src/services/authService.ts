@@ -1,6 +1,36 @@
 import { Permission, Query, Role } from 'appwrite';
-import { account, tablesDB, ID, APPWRITE_CONFIG } from '../lib/appwrite';
+import { account, tablesDB, storage, ID, APPWRITE_CONFIG } from '../lib/appwrite';
 import type { UserProfile } from '@/lib/types/models';
+
+export interface UpdateProfileInput {
+  name: string;
+  surname: string;
+  phone: string | null;
+  avatarFile: File | null;
+  removeAvatar: boolean;
+}
+
+function getProfileStorageFileId(img?: string | null): string | null {
+  if (!img) return null;
+
+  if (!img.includes('/') && !img.includes(':')) return img;
+
+  try {
+    const url = new URL(img);
+    const segments = url.pathname.split('/').filter(Boolean);
+    const filesIndex = segments.lastIndexOf('files');
+    if (
+      filesIndex < 1 ||
+      decodeURIComponent(segments[filesIndex - 1]) !== APPWRITE_CONFIG.profileBucketId ||
+      !segments[filesIndex + 1]
+    ) {
+      return null;
+    }
+    return decodeURIComponent(segments[filesIndex + 1]);
+  } catch {
+    return null;
+  }
+}
 
 export const authService = {
   async register(
@@ -93,6 +123,74 @@ export const authService = {
       });
       return res.rows[0] ?? null;
     }
+  },
+
+  async updateProfile(
+    userId: string,
+    rowId: string,
+    input: UpdateProfileInput,
+    previousImg?: string | null
+  ): Promise<{ profile: UserProfile; oldImageDeleted: boolean }> {
+    let uploadedFileId: string | null = null;
+    const oldFileId = getProfileStorageFileId(previousImg);
+
+    if (input.avatarFile) {
+      const uploaded = await storage.createFile({
+        bucketId: APPWRITE_CONFIG.profileBucketId,
+        fileId: ID.unique(),
+        file: input.avatarFile,
+        permissions: [
+          Permission.read(Role.users()),
+          Permission.delete(Role.user(userId)),
+        ],
+      });
+      uploadedFileId = uploaded.$id;
+    }
+
+    const img = uploadedFileId ?? (input.removeAvatar ? null : undefined);
+
+    let updatedProfile: UserProfile;
+    try {
+      updatedProfile = await tablesDB.updateRow<UserProfile>({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: APPWRITE_CONFIG.usersTableId,
+        rowId,
+        data: {
+          name: input.name.trim(),
+          surname: input.surname.trim(),
+          phone: input.phone?.trim() || '',
+          ...(img !== undefined ? { img } : {}),
+        },
+      });
+    } catch (error) {
+      if (uploadedFileId) {
+        await storage
+          .deleteFile({
+            bucketId: APPWRITE_CONFIG.profileBucketId,
+            fileId: uploadedFileId,
+          })
+          .catch(() => {});
+      }
+      throw error;
+    }
+
+    const fullName = `${input.name.trim()} ${input.surname.trim()}`.trim();
+    await account.updateName({ name: fullName }).catch(() => {});
+
+    let oldImageDeleted = true;
+    const newFileId = uploadedFileId ?? (input.removeAvatar ? null : oldFileId);
+    if (oldFileId && oldFileId !== newFileId) {
+      try {
+        await storage.deleteFile({
+          bucketId: APPWRITE_CONFIG.profileBucketId,
+          fileId: oldFileId,
+        });
+      } catch {
+        oldImageDeleted = false;
+      }
+    }
+
+    return { profile: updatedProfile, oldImageDeleted };
   },
 
   async getAllUsers(): Promise<UserProfile[]> {

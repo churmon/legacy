@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/context/AuthContext";
+import { buildAppwriteFileViewUrl } from "@/lib/profile-file-client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -68,7 +69,7 @@ function getInitials(name?: string, surname?: string, fallback?: string): string
 }
 
 export function ProfilePage() {
-  const { user, profile, loading: authLoading, logout } = useAuth();
+  const { user, profile, loading: authLoading, logout, updateProfile } = useAuth();
 
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -114,9 +115,14 @@ export function ProfilePage() {
     };
   }, [avatarPreviewUrl]);
 
+  const profileAvatarUrl = profile?.img
+    ? profile.img.startsWith("http")
+      ? profile.img
+      : buildAppwriteFileViewUrl(profile.img)
+    : null;
   const displayedAvatarUrl = removeAvatar
     ? null
-    : avatarPreviewUrl ?? profile?.img ?? null;
+    : avatarPreviewUrl ?? profileAvatarUrl;
 
   const hasChanges = isDirty || avatarFile !== null || removeAvatar;
 
@@ -164,16 +170,7 @@ export function ProfilePage() {
     setSaveSuccess(null);
 
     try {
-      // Wire this to your Appwrite profile/account update service:
-      // 1. If avatarFile is set, upload to storage and get the view URL.
-      // 2. If removeAvatar is true, clear img (or delete old file).
-      // 3. Update the user profile row in tablesDB with:
-      //    { name: values.name, surname: values.surname, phone: values.phone || null, img }
-      // 4. Optionally sync account name via account.updateName(`${values.name} ${values.surname}`).
-      // 5. Refresh AuthContext profile state so the header/feed reflect the update.
-      await authServiceUpdatePlaceholder({
-        userId: user.$id,
-        rowId: profile.$id,
+      const oldImageDeleted = await updateProfile({
         name: values.name,
         surname: values.surname,
         phone: values.phone || null,
@@ -188,7 +185,11 @@ export function ProfilePage() {
       });
       setAvatarFile(null);
       setRemoveAvatar(false);
-      setSaveSuccess("Your profile has been updated.");
+      setSaveSuccess(
+        (avatarFile || removeAvatar) && !oldImageDeleted
+          ? "Your profile was updated, but the previous photo could not be deleted."
+          : "Your profile has been updated."
+      );
     } catch (err) {
       setSaveError(
         err instanceof Error ? err.message : "Failed to update your profile."
@@ -260,6 +261,7 @@ export function ProfilePage() {
                   type="file"
                   accept="image/jpeg,image/jpg,image/png,image/webp"
                   onChange={handleAvatarChange}
+                  disabled={isSaving}
                   className="sr-only"
                 />
               </label>
@@ -483,20 +485,5 @@ export function ProfilePage() {
         </Card>
       </div>
     </div>
-  );
-}
-
-// Replace with your real Appwrite profile service call.
-async function authServiceUpdatePlaceholder(_input: {
-  userId: string;
-  rowId: string;
-  name: string;
-  surname: string;
-  phone: string | null;
-  avatarFile: File | null;
-  removeAvatar: boolean;
-}): Promise<void> {
-  throw new Error(
-    "Connect authServiceUpdatePlaceholder to your Appwrite profile update service."
   );
 }

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { Models } from 'appwrite';
-import { authService } from '../services/authService';
+import { authService, type UpdateProfileInput } from '../services/authService';
 import type { UserProfile } from '@/lib/types/models';
 
 export interface RegisterInput {
@@ -17,6 +17,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  updateProfile: (input: UpdateProfileInput) => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
@@ -90,6 +91,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateProfile = async (input: UpdateProfileInput) => {
+    if (!user || !profile) throw new Error('You must be signed in to update your profile.');
+
+    const result = await authService.updateProfile(
+      user.$id,
+      profile.$id,
+      input,
+      profile.img
+    );
+    setProfile(result.profile);
+    setUser((currentUser) =>
+      currentUser
+        ? {
+            ...currentUser,
+            name: `${input.name.trim()} ${input.surname.trim()}`.trim(),
+          }
+        : currentUser
+    );
+    return result.oldImageDeleted;
+  };
+
   const logout = async () => {
     await authService.logout().catch(() => {});
     setUser(null);
@@ -97,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, register, updateProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

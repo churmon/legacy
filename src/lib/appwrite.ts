@@ -9,6 +9,7 @@ export const APPWRITE_CONFIG = {
   bucketId: import.meta.env.VITE_APPWRITE_BUCKET_ID as string,
   checklistTableId: import.meta.env.VITE_APPWRITE_CHECKLIST_TABLE_ID as string,
   photosBucketId: import.meta.env.VITE_APPWRITE_PHOTOS_BUCKET_ID as string,
+  profileBucketId: import.meta.env.VITE_APPWRITE_PROFILE_BUCKET_ID as string,
 };
 
 const client = new Client()
