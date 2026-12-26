@@ -34,7 +34,10 @@ import type {
   InspectionStatus,
   VehicleChecklistValues,
 } from "@/lib/schemas/vehicle-checklist-schema";
-import { isWithinChecklistEditWindow } from "@/services/checklist-service";
+import {
+  CHECKLIST_EDIT_WINDOW_MS,
+  isWithinChecklistEditWindow,
+} from "@/services/checklist-service";
 import { ProfilePage } from "./ProfilePage";
 
 type ChecklistItemKey = keyof VehicleChecklistValues["items"];
@@ -214,7 +217,7 @@ export function ChecklistFeed() {
     }
     if (!isWithinChecklistEditWindow(record)) {
       setActionError(
-        `Checklists can only be ${action === "edit" ? "edited" : "deleted"} within 30 minutes of submission.`
+        `Checklists can only be ${action === "edit" ? "edited" : "deleted"} within ${CHECKLIST_EDIT_WINDOW_MS / 60_000} minutes of submission.`
       );
       return false;
     }
@@ -425,7 +428,7 @@ export function ChecklistFeed() {
                   <CardContent className="flex items-center justify-between p-4">
                     <div>
                       <p className="text-xs font-medium text-muted-foreground">
-                        Editable (30m)
+                        Editable (10m)
                       </p>
                       <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
                         {stats.editableMine}

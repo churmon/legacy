@@ -1,7 +1,6 @@
 import * as React from "react"
 import {
   AudioWaveform,
-  BookOpen,
   Bot,
   Command,
   Frame,
@@ -20,21 +19,17 @@ import {
 } from "@/components/ui/sidebar"
 import { TeamSwitcher } from "./team-switcher"
 import { NavMain } from "./nav-main"
-import { NavProjects } from "./nav-projects"
+// import { NavProjects } from "./nav-projects"
 import { NavUser } from "./nav-user"
+import { useAuth } from "@/context/AuthContext"
+import { buildAppwriteFileViewUrl } from "@/lib/profile-file-client"
 
-// This is sample data.
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
   teams: [
     {
       name: "LEGACY",
       logo: GalleryVerticalEnd,
-      plan: "Enterprise",
+      plan: "Transport",
     },
     {
       name: "Acme Corp.",
@@ -77,29 +72,6 @@ const data = {
         {
           title: "Vehicles Lists",
           url: "/admin/vehicles",
-        },
-      ],
-    },
-    {
-      title: "Documentation",
-      url: "#",
-      icon: BookOpen,
-      items: [
-        {
-          title: "Introduction",
-          url: "#",
-        },
-        {
-          title: "Get Started",
-          url: "#",
-        },
-        {
-          title: "Tutorials",
-          url: "#",
-        },
-        {
-          title: "Changelog",
-          url: "#",
         },
       ],
     },
@@ -147,6 +119,22 @@ const data = {
 }
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const { user: authUser, profile } = useAuth()
+  const profileImage = profile?.img
+    ? profile.img.startsWith("http")
+      ? profile.img
+      : buildAppwriteFileViewUrl(profile.img)
+    : ""
+  const user = {
+    name:
+      [profile?.name, profile?.surname].filter(Boolean).join(" ") ||
+      authUser?.name ||
+      authUser?.email ||
+      "User",
+    email: profile?.email || authUser?.email || "",
+    avatar: profileImage,
+  }
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -154,10 +142,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={data.navMain} />
-        <NavProjects projects={data.projects} />
+        {/* <NavProjects projects={data.projects} /> */}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

@@ -26,6 +26,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { useAuth } from "@/context/AuthContext";
+import { Button } from "../ui/button";
 
 export function NavUser({
   user,
@@ -36,7 +38,8 @@ export function NavUser({
     avatar: string
   }
 }) {
-  const { isMobile } = useSidebar()
+  const { isMobile } = useSidebar();
+  const { logout} = useAuth();
 
   return (
     <SidebarMenu>
@@ -98,8 +101,14 @@ export function NavUser({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              <LogOut />
-              Log out
+              <Button type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void logout()}
+                            className="gap-1.5">
+                            <LogOut className="h-4 w-4" />
+                            Sign out
+                          </Button>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

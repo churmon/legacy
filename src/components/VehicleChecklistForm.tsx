@@ -181,7 +181,11 @@ export function VehicleChecklistForm({
   onCancel,
 }: VehicleChecklistFormProps) {
   const isEditMode = mode === "edit" && Boolean(editingRecord);
-  const { user, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
+  const currentUserName =
+    [profile?.name, profile?.surname].filter(Boolean).join(" ") ||
+    user?.name?.trim() ||
+    "";
   const [previews, setPreviews] = useState<string[]>([]);
   const [submittedRowId, setSubmittedRowId] = useState<string | null>(null);
 
@@ -260,12 +264,16 @@ export function VehicleChecklistForm({
 
   const onSubmit = (data: VehicleChecklistValues) => {
     setSubmittedRowId(null);
+    const values = {
+      ...data,
+      driver: data.driver?.trim() || currentUserName,
+    };
 
     if (isEditMode && editingRecord) {
       updateMutation.mutate(
         {
           row: editingRecord,
-          values: data,
+          values,
           // Delete old photos and upload new ones when the user attaches replacements
           replacePhotos: data.images.length > 0,
         },
@@ -279,7 +287,7 @@ export function VehicleChecklistForm({
       return;
     }
 
-    submitMutation.mutate(data);
+    submitMutation.mutate(values);
   };
 
   const imageErrors = errors.images as
@@ -356,7 +364,7 @@ export function VehicleChecklistForm({
             </Label>
             <Input
               id="driver"
-              placeholder="Driver name"
+              placeholder={currentUserName || "Driver name"}
               disabled={isPending}
               className="h-11 text-base sm:h-10 sm:text-sm"
               {...register("driver")}

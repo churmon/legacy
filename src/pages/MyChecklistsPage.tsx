@@ -1,45 +1,79 @@
-import { useMemo, useState } from "react";
+// "MyChecklistsPage.tsx"
+
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowUpRight,
+  ArrowLeft,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
+  Clock,
+  Loader2,
   Plus,
+  RefreshCw,
   Search,
+  User,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 
-import { ChecklistRecordCard } from "@/components/ChecklistRecordCard";
+import { useAuth } from "@/context/AuthContext";
+import { APPWRITE_CONFIG } from "@/lib/appwrite";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/context/AuthContext";
-import { useUserPostsQuery } from "@/hooks/use-admin-users";
-import { parseInspectionItems, type AppwriteChecklistRow } from "@/lib/types/checklist-record";
+import { ChecklistRecordCard } from "@/components/ChecklistRecordCard";
+import { VehicleChecklistForm } from "@/components/VehicleChecklistForm";
+import { buildFormValuesFromRecord } from "@/lib/checklist-form";
+import {
+  useDeleteVehicleChecklistMutation,
+  useMyVehicleChecklistsQuery,
+} from "@/hooks/use-vehicle-checklists";
+import {
+  parseInspectionItems,
+  type AppwriteChecklistRow,
+} from "@/lib/types/checklist-record";
+import {
+  CHECKLIST_EDIT_WINDOW_MS,
+  isWithinChecklistEditWindow,
+} from "@/services/checklist-service";
+import { ProfilePage } from "./ProfilePage";
 
-const PAGE_SIZE = 6;
+const POSTS_PER_PAGE = 5;
 
-function hasAlert(record: AppwriteChecklistRow): boolean {
-  return record.newDamage === "YES" || parseInspectionItems(record.inspectionItems).some(
+function hasRecordAlert(record: AppwriteChecklistRow): boolean {
+  if (record.newDamage === "YES") return true;
+  return parseInspectionItems(record.inspectionItems).some(
     (item) => item.status === "DEFECT"
   );
 }
 
 export function MyChecklistsPage() {
   const { user, profile } = useAuth();
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const { data: records = [], isLoading, isError, error, refetch, isFetching } =
-    useUserPostsQuery(user?.$id ?? null);
+  const [view, setView] = useState<"feed" | "create" | "profile">("feed");
+  const [editingRecord, setEditingRecord] =
+    useState<AppwriteChecklistRow | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const filteredRecords = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase();
-    if (!term) return records;
+  const { data, isLoading, isError, error, refetch, isFetching } =
+    useMyVehicleChecklistsQuery(user?.$id, 25);
 
-    return records.filter((record) =>
+  const deleteMutation = useDeleteVehicleChecklistMutation(user?.$id);
+
+  const editingDefaultValues = useMemo(
+    () => (editingRecord ? buildFormValuesFromRecord(editingRecord) : null),
+    [editingRecord]
+  );
+
+  const rows: AppwriteChecklistRow[] = (data ?? []).filter(
+    (record) => record.submittedByUserId === user?.$id
+  );
+
+  const filteredRows = useMemo(() => {
+    const term = searchText.trim().toLocaleLowerCase();
+    if (!term) return rows;
+
+    return rows.filter((record) =>
       [
         record.registration,
         record.vehicleModel,
@@ -47,184 +81,506 @@ export function MyChecklistsPage() {
         record.location,
         record.date,
         record.inspectionTime,
-        record.$id,
-      ].some((value) => String(value ?? "").toLocaleLowerCase().includes(term))
+      ]
+        .some((value) => String(value ?? "").toLocaleLowerCase().includes(term))
     );
-  }, [records, search]);
+  }, [rows, searchText]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
-  const activePage = Math.min(page, totalPages);
-  const visibleRecords = filteredRecords.slice(
-    (activePage - 1) * PAGE_SIZE,
-    activePage * PAGE_SIZE
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / POSTS_PER_PAGE));
+  const activePage = Math.min(currentPage, totalPages);
+  const visibleRows = filteredRows.slice(
+    (activePage - 1) * POSTS_PER_PAGE,
+    activePage * POSTS_PER_PAGE
   );
-  const alertCount = useMemo(() => records.filter(hasAlert).length, [records]);
-  const displayName = [profile?.name, profile?.surname].filter(Boolean).join(" ") || user?.name || "there";
 
-  const updateSearch = (value: string) => {
-    setSearch(value);
-    setPage(1);
+  const stats = useMemo(() => {
+    const now = Date.now();
+    let alerts = 0;
+    let editableMine = 0;
+
+    for (const record of rows) {
+      if (hasRecordAlert(record)) alerts += 1;
+      if (
+        user?.$id &&
+        record.submittedByUserId === user.$id &&
+        isWithinChecklistEditWindow(record, now)
+      ) {
+        editableMine += 1;
+      }
+    }
+
+    return {
+      total: rows.length,
+      cleared: rows.length - alerts,
+      alerts,
+      editableMine,
+    };
+  }, [rows, user?.$id]);
+
+  useEffect(() => {
+    if (!editingRecord) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEditingRecord(null);
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [editingRecord]);
+
+  const assertCanModify = (
+    record: AppwriteChecklistRow,
+    action: "edit" | "delete"
+  ): boolean => {
+    if (!user?.$id || record.submittedByUserId !== user.$id) {
+      setActionError(`Only the owner can ${action} this checklist.`);
+      return false;
+    }
+    if (!isWithinChecklistEditWindow(record)) {
+      setActionError(
+        `Checklists can only be ${action === "edit" ? "edited" : "deleted"} within ${CHECKLIST_EDIT_WINDOW_MS / 60_000} minutes of submission.`
+      );
+      return false;
+    }
+    return true;
   };
 
+  const handleEdit = (record: AppwriteChecklistRow) => {
+    setActionError(null);
+    if (!assertCanModify(record, "edit")) return;
+    setEditingRecord(record);
+  };
+
+  const handleDelete = (record: AppwriteChecklistRow) => {
+    setActionError(null);
+    if (!assertCanModify(record, "delete")) return;
+
+    const confirmed = window.confirm(
+      `Delete checklist for ${record.registration}? This will also remove its photos from storage.`
+    );
+    if (!confirmed) return;
+
+    deleteMutation.mutate(record, {
+      onError: (err) => {
+        setActionError(
+          err instanceof Error ? err.message : "Failed to delete checklist."
+        );
+      },
+    });
+  };
+
+  const displayName =
+    [profile?.name, profile?.surname].filter(Boolean).join(" ") ||
+    user?.name ||
+    user?.email ||
+    "Driver";
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-muted/40 via-background to-background">
-      <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
-        <section className="relative isolate overflow-hidden rounded-3xl border bg-card shadow-sm">
-          <div className="absolute -right-14 -top-20 -z-10 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
-          <div className="absolute -bottom-28 right-1/4 -z-10 h-56 w-56 rounded-full bg-sky-500/10 blur-3xl" />
-          <div className="flex flex-col gap-6 p-5 sm:p-8 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-2xl">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">
-                <ClipboardCheck className="h-3.5 w-3.5 text-emerald-600" />
-                YOUR INSPECTION ARCHIVE
+    <div className="min-h-screen bg-gradient-to-b from-muted/35 via-background to-background">
+      {/* Sticky Top Shell */}
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            {view !== "feed" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setView("feed")}
+                className="gap-1.5 rounded-full"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+            ) : (
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <ClipboardCheck className="h-4 w-4" />
               </div>
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">My Checklists</h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
-                Welcome back, {displayName}. Find and review every vehicle inspection you’ve submitted.
+            )}
+
+            <div>
+              <h1 className="text-base font-bold tracking-tight sm:text-lg">
+                {view === "feed"
+                  ? "My Checklists"
+                  : view === "create"
+                    ? "New Inspection"
+                    : "Account Profile"}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Signed in as <span className="font-medium text-foreground">{displayName}</span>
               </p>
             </div>
-            <Link
-              to="/dashboard"
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {view === "feed" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void refetch()}
+                disabled={isFetching || deleteMutation.isPending}
+                className="gap-1.5 rounded-full"
+              >
+                {isFetching ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">Refresh</span>
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant={view === "profile" ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setView(view === "profile" ? "feed" : "profile");
+              }}
+              className="gap-1.5 rounded-full"
+            >
+              <User className="h-4 w-4" />
+              Profile
+            </Button>
+
+            <Button
+              type="button"
+              variant={view === "create" ? "secondary" : "default"}
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setView(view === "create" ? "feed" : "create");
+              }}
+              className="gap-1.5 rounded-full shadow-sm"
             >
               <Plus className="h-4 w-4" />
-              New checklist
-              <ArrowUpRight className="h-4 w-4 opacity-70" />
-            </Link>
+              New Checklist
+            </Button>
           </div>
-        </section>
+        </div>
+      </header>
 
-        <section aria-label="Checklist summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card className="border-border/70 shadow-xs">
-            <CardContent className="flex items-center justify-between p-4 sm:p-5">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Total submitted</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums">{isLoading ? "—" : records.length}</p>
-              </div>
-              <span className="rounded-xl bg-primary/10 p-2.5 text-primary"><ClipboardCheck className="h-5 w-5" /></span>
-            </CardContent>
-          </Card>
-          <Card className="border-border/70 shadow-xs">
-            <CardContent className="flex items-center justify-between p-4 sm:p-5">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Clear inspections</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                  {isLoading ? "—" : records.length - alertCount}
-                </p>
-              </div>
-              <span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="h-5 w-5" /></span>
-            </CardContent>
-          </Card>
-          <Card className="border-border/70 shadow-xs">
-            <CardContent className="flex items-center justify-between p-4 sm:p-5">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Needs attention</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-destructive">{isLoading ? "—" : alertCount}</p>
-              </div>
-              <span className="rounded-xl bg-destructive/10 p-2.5 text-destructive"><AlertTriangle className="h-5 w-5" /></span>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section aria-label="Your checklists" className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-4">
-            <div className="relative w-full sm:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={search}
-                onChange={(event) => updateSearch(event.target.value)}
-                placeholder="Search registration, vehicle, driver..."
-                aria-label="Search your checklists"
-                className="h-10 rounded-xl bg-background pl-9 pr-9"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => updateSearch("")}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            <p className="px-1 text-xs text-muted-foreground sm:text-right">
-              {isLoading ? "Loading your archive…" : `${filteredRecords.length} ${filteredRecords.length === 1 ? "checklist" : "checklists"}${search ? " found" : " in your archive"}`}
-            </p>
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive shadow-sm"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+              className="rounded-md p-1 transition hover:bg-destructive/15"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
+        )}
 
-          {isLoading && (
-            <div className="space-y-4" aria-label="Loading checklists" role="status">
-              {[0, 1, 2].map((item) => (
-                <div key={item} className="h-64 animate-pulse rounded-2xl border bg-card/70" />
-              ))}
-            </div>
-          )}
+        {view === "create" && (
+          <VehicleChecklistForm
+            mode="create"
+            onCompleted={() => setView("feed")}
+          />
+        )}
 
-          {isError && (
-            <Card className="border-destructive/30 bg-destructive/[0.03]">
-              <CardContent className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                <div>
-                  <h2 className="font-semibold">We couldn’t load your checklists</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{error instanceof Error ? error.message : "Check your connection and try again."}</p>
-                </div>
-                <Button type="button" variant="outline" onClick={() => void refetch()} disabled={isFetching}>
-                  {isFetching ? "Loading…" : "Try again"}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+        {view === "profile" && <ProfilePage />}
 
-          {!isLoading && !isError && visibleRecords.length > 0 && (
+        {view === "feed" && (
+          <>
+            {/* Overview Stats Strip */}
+            {!isLoading && !isError && (
+              <section
+                aria-label="Checklist summary"
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+              >
+                <Card className="border-border/70 shadow-xs">
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Total submitted
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums">
+                        {stats.total}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-muted p-2 text-muted-foreground">
+                      <ClipboardCheck className="h-4 w-4" />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border/70 shadow-xs">
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Clear inspections
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {stats.cleared}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="h-4 w-4" />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border/70 shadow-xs">
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Needs attention
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-destructive">
+                        {stats.alerts}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-destructive/10 p-2 text-destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border/70 shadow-xs">
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Editable (10m)
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                        {stats.editableMine}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-amber-500/10 p-2 text-amber-600 dark:text-amber-400">
+                      <Clock className="h-4 w-4" />
+                    </div>
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            {isLoading && (
+              <div className="space-y-4">
+                <div className="h-60 animate-pulse rounded-2xl border bg-muted/40" />
+                <div className="h-60 animate-pulse rounded-2xl border bg-muted/40" />
+              </div>
+            )}
+
+            {isError && (
+              <Card className="border-destructive/40 bg-destructive/5">
+                <CardContent className="flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-destructive">
+                      Unable to load vehicle checklists
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {error instanceof Error
+                        ? error.message
+                        : "Check your connection and try again."}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refetch()}
+                  >
+                    Retry
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
+
+            {/* {!isLoading && !isError && visibleRecords.length > 0 && (
             <div className="space-y-4">
               {visibleRecords.map((record) => (
                 <ChecklistRecordCard key={record.$id} record={record} currentUserId={user?.$id} />
               ))}
             </div>
-          )}
+          )} */}
 
-          {!isLoading && !isError && filteredRecords.length === 0 && (
-            <Card className="overflow-hidden border-dashed shadow-xs">
-              <CardContent className="flex flex-col items-center px-5 py-12 text-center sm:py-16">
-                <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  {search ? <Search className="h-6 w-6" /> : <ClipboardCheck className="h-6 w-6" />}
-                </span>
-                <h2 className="text-lg font-semibold">{search ? "No matching checklists" : "Your archive is ready"}</h2>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-                  {search
-                    ? "Try a different registration, vehicle model, driver, or location."
-                    : "Once you submit a vehicle inspection, it will appear here for quick reference."}
-                </p>
-                {search ? (
-                  <Button type="button" variant="outline" className="mt-5" onClick={() => updateSearch("")}>Clear search</Button>
+            {!isLoading && !isError && rows.length > 0 && (
+              <section aria-label="Search checklists" className="space-y-4">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    value={searchText}
+                    onChange={(event) => {
+                      setSearchText(event.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder="Search by registration, vehicle, driver, location, or date..."
+                    aria-label="Search checklists"
+                    className="h-11 rounded-xl pl-9"
+                  />
+                </div>
+
+                {visibleRows.length > 0 ? (
+                  <div className="space-y-5">
+                    {visibleRows.map((record) => {
+                      const isRowDeleting =
+                        deleteMutation.isPending &&
+                        deleteMutation.variables?.$id === record.$id;
+
+                      return (
+                        <ChecklistRecordCard
+                          key={record.$id}
+                          record={record}
+                          bucketId={APPWRITE_CONFIG.photosBucketId}
+                          currentUserId={user?.$id}
+                          isDeleting={isRowDeleting}
+                          onEdit={handleEdit}
+                          onDelete={handleDelete}
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <Link to="/dashboard" className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/85">
-                    <Plus className="h-4 w-4" /> Create your first checklist
-                  </Link>
+                  <Card className="border-dashed bg-card/60">
+                    <CardContent className="py-10 text-center">
+                      <p className="font-medium">No matching checklists</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Try a different registration, vehicle, driver, location,
+                        or date.
+                      </p>
+                    </CardContent>
+                  </Card>
                 )}
-              </CardContent>
-            </Card>
-          )}
 
-          {!isLoading && !isError && filteredRecords.length > 0 && (
-            <div className="flex flex-col gap-3 rounded-2xl border bg-card px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted-foreground">
-                Showing <span className="font-medium text-foreground">{(activePage - 1) * PAGE_SIZE + 1}–{Math.min(activePage * PAGE_SIZE, filteredRecords.length)}</span> of <span className="font-medium text-foreground">{filteredRecords.length}</span>
-              </p>
-              <nav aria-label="Checklist pages" className="flex items-center justify-between gap-2 sm:justify-end">
-                <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={activePage <= 1}>
-                  <ChevronLeft className="h-4 w-4" /><span className="hidden sm:inline">Previous</span>
-                </Button>
-                <span className="min-w-20 text-center text-xs font-medium tabular-nums text-muted-foreground">Page {activePage} of {totalPages}</span>
-                <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={activePage >= totalPages}>
-                  <span className="hidden sm:inline">Next</span><ChevronRight className="h-4 w-4" />
-                </Button>
-              </nav>
-            </div>
-          )}
-        </section>
+                {filteredRows.length > POSTS_PER_PAGE && (
+                  <nav
+                    aria-label="Checklist pages"
+                    className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+                  >
+                    <p
+                      className="text-sm text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      Showing {(activePage - 1) * POSTS_PER_PAGE + 1}–
+                      {Math.min(activePage * POSTS_PER_PAGE, filteredRows.length)}{" "}
+                      of {filteredRows.length}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={activePage === 1}
+                        onClick={() => setCurrentPage(activePage - 1)}
+                      >
+                        Previous
+                      </Button>
+                      <span className="min-w-20 text-center text-sm tabular-nums">
+                        Page {activePage} of {totalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={activePage === totalPages}
+                        onClick={() => setCurrentPage(activePage + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </nav>
+                )}
+              </section>
+            )}
+
+            {!isLoading && !isError && rows.length === 0 && (
+              <Card className="border-dashed bg-card/60">
+                <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+                  <div className="rounded-2xl bg-muted p-3.5 text-muted-foreground">
+                    <ClipboardCheck className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h2 className="text-base font-semibold">
+                      No vehicle checklists yet
+                    </h2>
+                    <p className="max-w-sm text-sm text-muted-foreground">
+                      Submit your first pre-trip or handover inspection with
+                      photos and defect notes.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setView("create")}
+                    className="mt-1 gap-1.5 rounded-full"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Create First Checklist
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+          </>
+        )}
       </main>
+
+      {/* Edit Modal */}
+      {editingRecord && editingDefaultValues && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit checklist for ${editingRecord.registration}`}
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-xs sm:p-6"
+          onClick={() => setEditingRecord(null)}
+        >
+          <div
+            className="my-auto w-full max-w-4xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-4 py-3.5 backdrop-blur-xs sm:px-6">
+              <div>
+                <h3 className="text-base font-semibold">
+                  Edit Checklist — {editingRecord.registration}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Uploading new photos will replace existing photos in storage.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditingRecord(null)}
+                aria-label="Close editor"
+                className="rounded-full"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="max-h-[82vh] overflow-y-auto">
+              <VehicleChecklistForm
+                mode="edit"
+                editingRecord={editingRecord}
+                initialValues={editingDefaultValues}
+                onCompleted={() => setEditingRecord(null)}
+                onCancel={() => setEditingRecord(null)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+

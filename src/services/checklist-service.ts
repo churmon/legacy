@@ -3,10 +3,19 @@
 import { ID, Permission, Role } from "appwrite";
 import type { VehicleChecklistValues } from "@/lib/schemas/vehicle-checklist-schema";
 import type { AppwriteChecklistRow } from "@/lib/types/checklist-record";
+import {
+  CHECKLIST_EDIT_WINDOW_MS,
+  getChecklistCreatedAtMs,
+  isWithinChecklistEditWindow,
+} from "@/lib/checklist-window";
 import { APPWRITE_CONFIG, storage, tablesDB } from "@/lib/appwrite";
 import { buildAppwriteFileViewUrl } from "@/lib/file-url";
 
-export const CHECKLIST_EDIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+export {
+  CHECKLIST_EDIT_WINDOW_MS,
+  getChecklistCreatedAtMs,
+  isWithinChecklistEditWindow,
+};
 
 export interface SubmittedChecklistResult {
   rowId: string;
@@ -22,34 +31,6 @@ export interface UpdateChecklistInput {
   userId?: string;
   /** Set true to replace existing photos with values.images. Defaults to true when new files are attached. */
   replacePhotos?: boolean;
-}
-
-export function getChecklistCreatedAtMs(
-  record: Pick<AppwriteChecklistRow, "$createdAt" | "date" | "inspectionTime">
-): number | null {
-  if (record.$createdAt) {
-    const parsed = Date.parse(record.$createdAt);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-
-  if (record.date) {
-    const time = record.inspectionTime
-      ? `${record.inspectionTime}:00`
-      : "00:00:00";
-    const parsed = Date.parse(`${record.date}T${time}`);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-
-  return null;
-}
-
-export function isWithinChecklistEditWindow(
-  record: Pick<AppwriteChecklistRow, "$createdAt" | "date" | "inspectionTime">,
-  nowMs: number = Date.now()
-): boolean {
-  const createdAtMs = getChecklistCreatedAtMs(record);
-  if (createdAtMs === null) return false;
-  return nowMs - createdAtMs <= CHECKLIST_EDIT_WINDOW_MS;
 }
 
 function buildRowPermissions(userId?: string): string[] {

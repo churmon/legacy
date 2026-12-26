@@ -1,22 +1,99 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
   LoaderCircle,
   RefreshCw,
+  X,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ChecklistRecordCard } from "@/components/ChecklistRecordCard";
+import { VehicleChecklistForm } from "@/components/VehicleChecklistForm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/context/AuthContext";
-import { useVehicleChecklistQuery } from "@/hooks/use-vehicle-checklists";
+import {
+  useDeleteVehicleChecklistMutation,
+  useVehicleChecklistQuery,
+} from "@/hooks/use-vehicle-checklists";
+import { APPWRITE_CONFIG } from "@/lib/appwrite";
+import { buildFormValuesFromRecord } from "@/lib/checklist-form";
+import type { AppwriteChecklistRow } from "@/lib/types/checklist-record";
+import { isWithinChecklistEditWindow } from "@/services/checklist-service";
 
 export function ChecklistDetailPage() {
   const { checklistId } = useParams<{ checklistId: string }>();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { data: record, isLoading, isError, error, refetch, isFetching } =
     useVehicleChecklistQuery(checklistId);
+  const [editingRecord, setEditingRecord] =
+    useState<AppwriteChecklistRow | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const deleteMutation = useDeleteVehicleChecklistMutation(user?.$id);
+  const editingDefaultValues = useMemo(
+    () => (editingRecord ? buildFormValuesFromRecord(editingRecord) : null),
+    [editingRecord]
+  );
+
+  useEffect(() => {
+    if (!editingRecord) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEditingRecord(null);
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [editingRecord]);
+
+  const assertCanModify = (
+    target: AppwriteChecklistRow,
+    action: "edit" | "delete"
+  ) => {
+    if (!user?.$id || target.submittedByUserId !== user.$id) {
+      setActionError(`Only the owner can ${action} this checklist.`);
+      return false;
+    }
+    if (!isWithinChecklistEditWindow(target)) {
+      setActionError(
+        `The ${action} window has expired. Checklists can only be ${action === "edit" ? "edited" : "deleted"} within 10 minutes of submission.`
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const handleEdit = (target: AppwriteChecklistRow) => {
+    setActionError(null);
+    if (assertCanModify(target, "edit")) setEditingRecord(target);
+  };
+
+  const handleDelete = (target: AppwriteChecklistRow) => {
+    setActionError(null);
+    if (!assertCanModify(target, "delete")) return;
+
+    if (!window.confirm(`Delete checklist for ${target.registration} and its photos?`)) {
+      return;
+    }
+
+    deleteMutation.mutate(target, {
+      onSuccess: () => navigate("/my-checklists", { replace: true }),
+      onError: (mutationError) => {
+        setActionError(
+          mutationError instanceof Error
+            ? mutationError.message
+            : "Failed to delete checklist."
+        );
+      },
+    });
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-muted/40 via-background to-background">
@@ -81,15 +158,82 @@ export function ChecklistDetailPage() {
         )}
 
         {record && (
-          <ChecklistRecordCard
-            key={record.$id}
-            record={record}
-            currentUserId={user?.$id}
-            showAllItemsByDefault
-            linkRegistration={false}
-          />
+          <>
+            {actionError && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
+                <span>{actionError}</span>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  aria-label="Dismiss error"
+                  className="rounded-md p-1 transition hover:bg-destructive/15"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            <ChecklistRecordCard
+              key={record.$id}
+              record={record}
+              bucketId={APPWRITE_CONFIG.photosBucketId}
+              currentUserId={user?.$id}
+              isDeleting={deleteMutation.isPending}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              showAllItemsByDefault
+              linkRegistration={false}
+            />
+          </>
         )}
       </main>
+
+      {editingRecord && editingDefaultValues && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit checklist for ${editingRecord.registration}`}
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-xs sm:p-6"
+          onClick={() => setEditingRecord(null)}
+        >
+          <div
+            className="my-auto w-full max-w-4xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-4 py-3.5 backdrop-blur-xs sm:px-6">
+              <div>
+                <h2 className="text-base font-semibold">
+                  Edit Checklist — {editingRecord.registration}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Editing is allowed only while the submission window is open.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditingRecord(null)}
+                aria-label="Close editor"
+                className="rounded-full"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="max-h-[82vh] overflow-y-auto">
+              <VehicleChecklistForm
+                mode="edit"
+                editingRecord={editingRecord}
+                initialValues={editingDefaultValues}
+                onCompleted={() => setEditingRecord(null)}
+                onCancel={() => setEditingRecord(null)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -20,23 +20,38 @@ import {
 export const checklistKeys = {
   all: ["vehicle-checklists"] as const,
   lists: () => [...checklistKeys.all, "list"] as const,
-  list: (limit: number) => [...checklistKeys.lists(), { limit }] as const,
+  list: (limit: number, userId?: string) =>
+    [...checklistKeys.lists(), { limit, userId: userId ?? null }] as const,
   detail: (checklistId: string) => [...checklistKeys.all, "detail", checklistId] as const,
 };
 
-export function useVehicleChecklistsQuery(limit = 25) {
+function useChecklistsQuery(limit: number, userId?: string, enabled = true) {
   return useQuery<AppwriteChecklistRow[], Error>({
-    queryKey: checklistKeys.list(limit),
+    queryKey: checklistKeys.list(limit, userId),
+    enabled,
     queryFn: async () => {
+      const queries = [
+        ...(userId ? [Query.equal("submittedByUserId", [userId])] : []),
+        Query.orderDesc("$createdAt"),
+        Query.limit(limit),
+      ];
       const response = await tablesDB.listRows({
         databaseId: APPWRITE_CONFIG.databaseId,
         tableId: APPWRITE_CONFIG.checklistTableId,
-        queries: [Query.orderDesc("$createdAt"), Query.limit(limit)],
+        queries,
       });
 
       return response.rows as unknown as AppwriteChecklistRow[];
     },
   });
+}
+
+export function useVehicleChecklistsQuery(limit = 25) {
+  return useChecklistsQuery(limit);
+}
+
+export function useMyVehicleChecklistsQuery(userId?: string, limit = 25) {
+  return useChecklistsQuery(limit, userId, Boolean(userId));
 }
 
 export function useVehicleChecklistQuery(checklistId: string | undefined) {

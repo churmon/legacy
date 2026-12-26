@@ -1,6 +1,6 @@
 import type { AppwriteChecklistRow } from "./types/checklist-record";
 
-export const CHECKLIST_EDIT_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+export const CHECKLIST_EDIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 
 export function getChecklistCreatedAtMs(
   record: Pick<AppwriteChecklistRow, "$createdAt" | "date" | "inspectionTime">

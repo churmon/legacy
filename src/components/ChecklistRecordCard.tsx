@@ -117,7 +117,7 @@ export function ChecklistRecordCard({
       ? Math.max(0, CHECKLIST_EDIT_WINDOW_MS - (nowMs - createdAtMs))
       : 0;
 
-  // Tick every second only for the owner while the 30-minute window is still active
+  // Tick every second only for the owner while the edit/delete window is active.
   useEffect(() => {
     if (!isOwner || !withinWindow) return;
 
@@ -277,7 +277,7 @@ export function ChecklistRecordCard({
                     title={
                       withinWindow
                         ? "Time remaining to edit or delete this checklist"
-                        : "The 30-minute edit/delete window has expired"
+                        : `The ${CHECKLIST_EDIT_WINDOW_MS / 60_000}-minute edit/delete window has expired`
                     }
                   >
                     <Clock className="h-3 w-3" />
@@ -295,7 +295,7 @@ export function ChecklistRecordCard({
                       title={
                         canModify
                           ? "Edit checklist"
-                          : "Edit window expired (30 minutes after submission)"
+                          : `Edit window expired (${CHECKLIST_EDIT_WINDOW_MS / 60_000} minutes after submission)`
                       }
                       onClick={() => onEdit(record)}
                       className="h-8 gap-1.5 px-2.5 text-xs"
@@ -314,7 +314,7 @@ export function ChecklistRecordCard({
                       title={
                         canModify
                           ? "Delete checklist and its photos"
-                          : "Delete window expired (30 minutes after submission)"
+                          : `Delete window expired (${CHECKLIST_EDIT_WINDOW_MS / 60_000} minutes after submission)`
                       }
                       onClick={() => onDelete(record)}
                       className="h-8 gap-1.5 px-2.5 text-xs"
