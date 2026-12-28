@@ -3,7 +3,8 @@ import { X, ShieldAlert, ShieldCheck, FileCheck2, Mail, Phone, Calendar } from "
 import { Link } from "react-router-dom";
 import type { UserProfile } from "@/lib/types/models";
 import { useUserPostsQuery } from "@/hooks/use-admin-users";// adjust import path if needed
-import { buildAppwriteFileViewUrl } from "@/lib/file-url";
+import { buildAppwriteFileViewUrl } from "@/lib/profile-file-client";
+// import { buildAppwriteFileViewUrl } from "@/lib/file-url";
 
 interface UserDetailDrawerProps {
   user: UserProfile | null;
