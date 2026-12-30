@@ -7,12 +7,15 @@ import {
   Calendar,
   Car,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   ExternalLink,
   FileCheck2,
   Fuel,
   Gauge,
+  Images,
   Loader2,
   MapPin,
   Pencil,
@@ -53,7 +56,10 @@ interface ChecklistRecordCardProps {
   onEdit?: (record: AppwriteChecklistRow) => void;
   onDelete?: (record: AppwriteChecklistRow) => void;
   showAllItemsByDefault?: boolean;
+  expandableItems?: boolean;
   linkRegistration?: boolean;
+  showPhotos?: boolean;
+  compact?: boolean;
 }
 
 function formatRemainingTime(ms: number): string {
@@ -99,9 +105,13 @@ export function ChecklistRecordCard({
   onEdit,
   onDelete,
   showAllItemsByDefault = false,
+  expandableItems = false,
   linkRegistration = true,
+  showPhotos = false,
+  compact = false,
 }: ChecklistRecordCardProps) {
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
+  const [carouselStart, setCarouselStart] = useState(0);
   const [showAllItems, setShowAllItems] = useState(showAllItemsByDefault);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -158,14 +168,16 @@ export function ChecklistRecordCard({
   }, [record.imageIds, record.imageUrls, bucketId]);
 
   const hasAlert = defects.length > 0 || record.newDamage === "YES";
-  const visibleItems = showAllItems
+  const visibleItems = expandableItems && showAllItems
     ? parsedItems
     : defects.length > 0
-      ? defects
-      : parsedItems.slice(0, 4);
+      ? defects.slice(0, 2)
+      : parsedItems.slice(0, 2);
+  const hiddenItemCount = Math.max(0, parsedItems.length - visibleItems.length);
 
   const activePhoto =
     activePhotoIndex !== null ? photos[activePhotoIndex] : null;
+  const carouselPhotos = photos.slice(carouselStart, carouselStart + 4);
 
   useEffect(() => {
     if (activePhotoIndex === null) return;
@@ -198,7 +210,120 @@ export function ChecklistRecordCard({
 
   return (
     <>
-      <Card className="overflow-hidden border-border/80 shadow-sm transition hover:shadow-md">
+      {compact ? (
+        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border/70 bg-card shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+          <div className={`h-1.5 w-full ${hasAlert ? "bg-destructive" : "bg-emerald-500"}`} />
+          <CardHeader className="space-y-3 bg-linear-to-br from-card via-card to-muted/25 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="truncate text-lg font-bold tracking-tight">
+                  {linkRegistration ? (
+                    <Link
+                      to={`/checklists/${encodeURIComponent(record.$id)}`}
+                      className="decoration-primary/50 underline-offset-4 hover:text-primary hover:underline"
+                    >
+                      {record.registration}
+                    </Link>
+                  ) : record.registration}
+                </CardTitle>
+                <p className="truncate text-sm text-muted-foreground">{record.vehicleModel}</p>
+              </div>
+              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${hasAlert ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+                {hasAlert ? <AlertTriangle className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+                {hasAlert ? "Attention" : "Cleared"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{record.date}</span>
+              <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{record.inspectionTime}</span>
+              <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{record.location}</span></span>
+            </div>
+          </CardHeader>
+
+          <CardContent className="flex flex-1 flex-col gap-4 p-4 pt-0">
+            {photos.length > 0 ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {carouselPhotos.map((photo, offset) => {
+                    const photoIndex = carouselStart + offset;
+                    return (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => setActivePhotoIndex(photoIndex)}
+                        aria-label={`Open photo ${photoIndex + 1} of ${photos.length}`}
+                        className="group relative aspect-4/3 overflow-hidden rounded-lg border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <img
+                          src={photo.url}
+                          alt={`${record.registration} inspection photo ${photoIndex + 1}`}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        {photos.length > 4 && photoIndex === carouselStart + 3 && carouselStart + 4 < photos.length && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-sm font-semibold text-white">
+                            +{photos.length - carouselStart - 4} more
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {photos.length > 4 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Photos {carouselStart + 1}–{Math.min(carouselStart + 4, photos.length)} of {photos.length}</span>
+                    <div className="flex gap-1">
+                      <Button type="button" variant="outline" size="icon" className="h-7 w-7 rounded-full" aria-label="Previous photos" disabled={carouselStart === 0} onClick={() => setCarouselStart((index) => Math.max(0, index - 4))}>
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" variant="outline" size="icon" className="h-7 w-7 rounded-full" aria-label="Next photos" disabled={carouselStart + 4 >= photos.length} onClick={() => setCarouselStart((index) => Math.min(Math.max(0, photos.length - 4), index + 4))}>
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed bg-muted/20 text-xs text-muted-foreground">
+                No inspection photos
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/15 p-3 text-xs">
+              <div><span className="block text-muted-foreground">Driver</span><span className="mt-0.5 block truncate font-medium">{record.driver || "Not listed"}</span></div>
+              <div><span className="block text-muted-foreground">Odometer</span><span className="mt-0.5 block font-medium">{record.odometerStart.toLocaleString()} km</span></div>
+            </div>
+
+            {defects.length > 0 && (
+              <div className="rounded-xl border border-destructive/20 bg-destructive/4 px-3 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-destructive">Flagged checks · {defects.length}</p>
+                <p className="mt-1 line-clamp-2 text-xs text-foreground">{defects.slice(0, 2).map((item) => item.label).join(" · ")}</p>
+              </div>
+            )}
+
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              <span className="font-mono text-[11px] text-muted-foreground">#{record.$id.slice(-6)}</span>
+              <div className="flex items-center gap-1.5">
+                {isOwner && (onEdit || onDelete) && (
+                  <span className={`rounded-full border px-2 py-1 text-[10px] font-medium tabular-nums ${!withinWindow ? "bg-muted text-muted-foreground" : isExpiringSoon ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+                    {withinWindow ? formatRemainingTime(remainingMs) : "Window expired"}
+                  </span>
+                )}
+                {onEdit && isOwner && <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Edit checklist" disabled={!canModify || isDeleting} onClick={() => onEdit(record)}><Pencil className="h-3.5 w-3.5" /></Button>}
+                {onDelete && isOwner && <Button type="button" variant="destructive" size="icon" className="h-8 w-8" aria-label="Delete checklist" disabled={!canModify || isDeleting} onClick={() => onDelete(record)}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}</Button>}
+                <Link
+                  to={`/checklists/${encodeURIComponent(record.$id)}`}
+                  className="inline-flex h-8 items-center justify-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition hover:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Details
+                </Link>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+      <Card className="overflow-hidden rounded-2xl border-border/70 bg-card shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
         {/* Top Accent Strip */}
         <div
           className={`h-1.5 w-full ${
@@ -206,7 +331,7 @@ export function ChecklistRecordCard({
           }`}
         />
 
-        <CardHeader className="space-y-3 p-4 sm:p-6">
+        <CardHeader className="space-y-4 bg-linear-to-br from-card via-card to-muted/25 p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -338,8 +463,8 @@ export function ChecklistRecordCard({
           </div>
 
           {/* Telemetry Summary Strip */}
-          <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-4">
-            <div className="rounded-lg border bg-muted/30 p-2.5">
+          <div className="grid grid-cols-2 gap-2.5 border-t border-border/60 pt-4 sm:grid-cols-4">
+            <div className="rounded-xl border-border/60 bg-background/70 p-3 shadow-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Gauge className="h-3.5 w-3.5" />
                 Odometer Start
@@ -349,7 +474,7 @@ export function ChecklistRecordCard({
               </div>
             </div>
 
-            <div className="rounded-lg border bg-muted/30 p-2.5">
+            <div className="rounded-xl border-border/60 bg-background/70 p-3 shadow-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Fuel className="h-3.5 w-3.5" />
                 Fuel Start
@@ -359,7 +484,7 @@ export function ChecklistRecordCard({
               </div>
             </div>
 
-            <div className="rounded-lg border bg-muted/30 p-2.5">
+            <div className="rounded-xl border-border/60 bg-background/70 p-3 shadow-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Car className="h-3.5 w-3.5" />
                 Odometer End
@@ -371,7 +496,7 @@ export function ChecklistRecordCard({
               </div>
             </div>
 
-            <div className="rounded-lg border bg-muted/30 p-2.5">
+            <div className="rounded-xl border-border/60 bg-background/70 p-3 shadow-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <FileCheck2 className="h-3.5 w-3.5" />
                 New Damage
@@ -389,9 +514,33 @@ export function ChecklistRecordCard({
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
-          {/* Photos Gallery */}
-          {photos.length > 0 && (
+        <CardContent className="space-y-4 p-4 pt-0 sm:space-y-5 sm:p-6 sm:pt-0">
+          {/* List cards link to the detail gallery instead of loading every photo. */}
+          {photos.length > 0 && !showPhotos && (
+            <Link
+              to={`/checklists/${encodeURIComponent(record.$id)}`}
+              className="flex items-center justify-between gap-3 rounded-xl border bg-muted/20 px-3.5 py-3 text-sm transition hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`View ${photos.length} inspection photo${photos.length === 1 ? "" : "s"} for ${record.registration}`}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Images className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block font-medium">Inspection photos</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {photos.length} photo{photos.length === 1 ? "" : "s"} in this checklist
+                  </span>
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-primary">
+                View gallery →
+              </span>
+            </Link>
+          )}
+
+          {/* Full gallery is reserved for the checklist detail page. */}
+          {showPhotos && photos.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -413,7 +562,7 @@ export function ChecklistRecordCard({
                       loading="lazy"
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                     />
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/75 via-black/35 to-transparent p-2 text-[11px] text-white">
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-linear-to-t from-black/75 via-black/35 to-transparent p-2 text-[11px] text-white">
                       <span>Photo {idx + 1}</span>
                       <ExternalLink className="h-3 w-3 opacity-80" />
                     </div>
@@ -423,27 +572,31 @@ export function ChecklistRecordCard({
             </div>
           )}
 
-          {/* Inspection Highlights / Full List */}
+          {/* Cards show a short summary; full inspection rows are for details. */}
           {parsedItems.length > 0 && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 rounded-xl border border-border/70 bg-background p-3.5 sm:p-4">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {defects.length > 0 && !showAllItems
-                    ? `Flagged Defects (${defects.length})`
-                    : `Inspection Items (${parsedItems.length})`}
+                  {showAllItems && expandableItems
+                    ? `All inspection items (${parsedItems.length})`
+                    : defects.length > 0
+                      ? `Defect highlights (${defects.length})`
+                      : `Inspection summary (${parsedItems.length} checks)`}
                 </h4>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setShowAllItems((prev) => !prev)}
-                >
-                  {showAllItems ? "Show summary" : "View all items"}
-                </Button>
+                {expandableItems && parsedItems.length > 2 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setShowAllItems((prev) => !prev)}
+                  >
+                    {showAllItems ? "Show summary" : "View all items"}
+                  </Button>
+                )}
               </div>
 
-              <div className="divide-y rounded-lg border">
+              <div className="divide-y divide-border/60 rounded-lg border border-border/60">
                 {visibleItems.map((item) => (
                   <div
                     key={item.key}
@@ -461,6 +614,15 @@ export function ChecklistRecordCard({
                   </div>
                 ))}
               </div>
+              {!showAllItems && hiddenItemCount > 0 && linkRegistration && (
+                <Link
+                  to={`/checklists/${encodeURIComponent(record.$id)}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  View {hiddenItemCount} more check{hiddenItemCount === 1 ? "" : "s"} in details
+                  <span aria-hidden="true">→</span>
+                </Link>
+              )}
             </div>
           )}
 
@@ -521,6 +683,7 @@ export function ChecklistRecordCard({
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Lightbox Modal for Full-Size Photo Inspection */}
       {activePhoto && activePhotoIndex !== null && (

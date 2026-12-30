@@ -96,7 +96,7 @@ export function ChecklistDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-muted/40 via-background to-background">
+    <div className="min-h-screen bg-linear-to-b from-muted/40 via-background to-background">
       <main className="mx-auto w-full max-w-6xl space-y-5 px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
         <Link
           to="/my-checklists"
@@ -141,7 +141,7 @@ export function ChecklistDetailPage() {
         )}
 
         {isError && (
-          <Card className="border-destructive/30 bg-destructive/[0.03]">
+          <Card className="border-destructive/30 bg-destructive/3">
             <CardContent className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <div>
                 <h2 className="font-semibold">This checklist couldn’t be opened</h2>
@@ -184,6 +184,8 @@ export function ChecklistDetailPage() {
               onEdit={handleEdit}
               onDelete={handleDelete}
               showAllItemsByDefault
+              expandableItems
+              showPhotos
               linkRegistration={false}
             />
           </>

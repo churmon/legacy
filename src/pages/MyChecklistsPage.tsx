@@ -430,7 +430,7 @@ export function MyChecklistsPage() {
                 </div>
 
                 {visibleRows.length > 0 ? (
-                  <div className="space-y-5">
+                  <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {visibleRows.map((record) => {
                       const isRowDeleting =
                         deleteMutation.isPending &&
@@ -443,6 +443,7 @@ export function MyChecklistsPage() {
                           bucketId={APPWRITE_CONFIG.photosBucketId}
                           currentUserId={user?.$id}
                           isDeleting={isRowDeleting}
+                          compact
                           onEdit={handleEdit}
                           onDelete={handleDelete}
                         />

@@ -255,7 +255,7 @@ export function ChecklistFeed() {
     "Driver";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-muted/35 via-background to-background">
+    <div className="min-h-screen bg-linear-to-b from-muted/35 via-background to-background">
       {/* Sticky Top Shell */}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -492,7 +492,7 @@ export function ChecklistFeed() {
                 </div>
 
                 {visibleRows.length > 0 ? (
-                  <div className="space-y-5">
+                  <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {visibleRows.map((record) => {
                       const isRowDeleting =
                         deleteMutation.isPending &&
@@ -505,6 +505,7 @@ export function ChecklistFeed() {
                           bucketId={APPWRITE_CONFIG.photosBucketId}
                           currentUserId={user?.$id}
                           isDeleting={isRowDeleting}
+                          compact
                           onEdit={handleEdit}
                           onDelete={handleDelete}
                         />
