@@ -122,14 +122,27 @@ async function uploadChecklistPhotos(
   };
 
   try {
-    const results = await Promise.allSettled(files.map(uploadOne));
-    const failed = results.find((result) => result.status === "rejected");
+    // Avoid flooding the browser, reverse proxy, or Appwrite with one request
+    // per photo at once. A small worker pool keeps uploads concurrent without
+    // making large selections (such as 15 photos) fragile.
+    const concurrency = Math.min(3, files.length);
+    let nextIndex = 0;
+    let uploadFailure: unknown;
 
-    for (const result of results) {
-      if (result.status === "fulfilled") uploadedIds.push(result.value.$id);
-    }
+    const worker = async () => {
+      while (nextIndex < files.length && uploadFailure === undefined) {
+        const index = nextIndex++;
+        try {
+          const uploaded = await uploadOne(files[index]);
+          uploadedIds.push(uploaded.$id);
+        } catch (error) {
+          uploadFailure = error;
+        }
+      }
+    };
 
-    if (failed?.status === "rejected") throw failed.reason;
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    if (uploadFailure !== undefined) throw uploadFailure;
 
     return uploadedIds;
   } catch (error) {
