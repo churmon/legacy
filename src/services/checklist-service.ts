@@ -108,28 +108,34 @@ async function uploadChecklistPhotos(
   files: File[],
   userId?: string
 ): Promise<string[]> {
-  const results = await Promise.allSettled(
-    files.map(async (file) =>
-      storage.createFile({
+  const uploadedIds: string[] = [];
+
+  try {
+    // Compress and upload one image at a time to limit browser memory pressure.
+    for (const file of files) {
+      if (!(file instanceof File) || file.size === 0) {
+        throw new Error("An uploaded photo is empty. Please remove it and select it again.");
+      }
+
+      const uploadFile = await compressImageForStorage(file);
+      if (!(uploadFile instanceof File) || uploadFile.size === 0) {
+        throw new Error(`The photo “${file.name}” is empty after processing. Please select it again.`);
+      }
+
+      const uploaded = await storage.createFile({
         bucketId: APPWRITE_CONFIG.photosBucketId,
         fileId: ID.unique(),
-        file: await compressImageForStorage(file),
+        file: uploadFile,
         permissions: buildFilePermissions(userId),
-      })
-    )
-  );
+      });
+      uploadedIds.push(uploaded.$id);
+    }
 
-  const uploadedIds = results.flatMap((result) =>
-    result.status === "fulfilled" ? [result.value.$id] : []
-  );
-  const failure = results.find((result) => result.status === "rejected");
-
-  if (failure?.status === "rejected") {
+    return uploadedIds;
+  } catch (error) {
     await deleteStorageFilesBestEffort(uploadedIds);
-    throw failure.reason;
+    throw error;
   }
-
-  return uploadedIds;
 }
 
 export async function submitVehicleChecklistToAppwrite(
