@@ -1,6 +1,7 @@
 import { Permission, Query, Role } from 'appwrite';
 import { account, tablesDB, storage, ID, APPWRITE_CONFIG } from '../lib/appwrite';
 import type { UserProfile } from '@/lib/types/models';
+import { compressImageForStorage } from '@/lib/image-compression';
 
 export interface UpdateProfileInput {
   name: string;
@@ -135,10 +136,11 @@ export const authService = {
     const oldFileId = getProfileStorageFileId(previousImg);
 
     if (input.avatarFile) {
+      const compressedAvatar = await compressImageForStorage(input.avatarFile);
       const uploaded = await storage.createFile({
         bucketId: APPWRITE_CONFIG.profileBucketId,
         fileId: ID.unique(),
-        file: input.avatarFile,
+        file: compressedAvatar,
         permissions: [
           Permission.read(Role.users()),
           Permission.delete(Role.user(userId)),

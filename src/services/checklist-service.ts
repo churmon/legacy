@@ -10,6 +10,7 @@ import {
 } from "@/lib/checklist-window";
 import { APPWRITE_CONFIG, storage, tablesDB } from "@/lib/appwrite";
 import { buildAppwriteFileViewUrl } from "@/lib/file-url";
+import { compressImageForStorage } from "@/lib/image-compression";
 
 export {
   CHECKLIST_EDIT_WINDOW_MS,
@@ -108,11 +109,11 @@ async function uploadChecklistPhotos(
   userId?: string
 ): Promise<string[]> {
   const results = await Promise.allSettled(
-    files.map((file) =>
+    files.map(async (file) =>
       storage.createFile({
         bucketId: APPWRITE_CONFIG.photosBucketId,
         fileId: ID.unique(),
-        file,
+        file: await compressImageForStorage(file),
         permissions: buildFilePermissions(userId),
       })
     )
