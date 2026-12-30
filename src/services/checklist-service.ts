@@ -10,7 +10,6 @@ import {
 } from "@/lib/checklist-window";
 import { APPWRITE_CONFIG, storage, tablesDB } from "@/lib/appwrite";
 import { buildAppwriteFileViewUrl } from "@/lib/file-url";
-import { compressImageForStorage } from "@/lib/image-compression";
 
 export {
   CHECKLIST_EDIT_WINDOW_MS,
@@ -109,27 +108,28 @@ async function uploadChecklistPhotos(
   userId?: string
 ): Promise<string[]> {
   const uploadedIds: string[] = [];
+  const uploadOne = async (file: File) => {
+    if (!(file instanceof File) || file.size === 0) {
+      throw new Error("An uploaded photo is empty. Please remove it and select it again.");
+    }
+
+    return storage.createFile({
+      bucketId: APPWRITE_CONFIG.photosBucketId,
+      fileId: ID.unique(),
+      file,
+      permissions: buildFilePermissions(userId),
+    });
+  };
 
   try {
-    // Compress and upload one image at a time to limit browser memory pressure.
-    for (const file of files) {
-      if (!(file instanceof File) || file.size === 0) {
-        throw new Error("An uploaded photo is empty. Please remove it and select it again.");
-      }
+    const results = await Promise.allSettled(files.map(uploadOne));
+    const failed = results.find((result) => result.status === "rejected");
 
-      const uploadFile = await compressImageForStorage(file);
-      if (!(uploadFile instanceof File) || uploadFile.size === 0) {
-        throw new Error(`The photo “${file.name}” is empty after processing. Please select it again.`);
-      }
-
-      const uploaded = await storage.createFile({
-        bucketId: APPWRITE_CONFIG.photosBucketId,
-        fileId: ID.unique(),
-        file: uploadFile,
-        permissions: buildFilePermissions(userId),
-      });
-      uploadedIds.push(uploaded.$id);
+    for (const result of results) {
+      if (result.status === "fulfilled") uploadedIds.push(result.value.$id);
     }
+
+    if (failed?.status === "rejected") throw failed.reason;
 
     return uploadedIds;
   } catch (error) {
